@@ -1,0 +1,21 @@
+# Copy this file to accepted-risks.toml and edit it.
+# A finding listed here is moved out of the active list and into "accepted_risks"
+# in the report. Every entry needs a written reason.
+#
+#   check_id : exact ID of the check, e.g. "IAM-003"
+#   resource : exact resource name as shown in the report, or a pattern with *
+#   reason   : why the risk is acceptable (required)
+#   expires  : optional date, written WITHOUT quotes. After this day the finding
+#              becomes active again, so accepted risks get reviewed.
+
+[[accepted]]
+check_id = "IAM-003"
+resource = "demo-user"
+reason = "Lab user with no production access; the root account has MFA"
+expires = 2027-06-30
+
+[[accepted]]
+check_id = "S3-001"
+resource = "cspm-test-*"
+reason = "Short-lived test buckets created to try the scanner"
+expires = 2027-01-31
