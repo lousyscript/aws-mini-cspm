@@ -187,7 +187,7 @@ After creating a public S3 bucket (`cspm-accepted`), the scanner flagged **1 fin
 ![Scan detecting S3-002 public bucket policy](screenshots/08-s3-before-accept.png)
 
 ### 3. Succeed accepting the S3-002
-When the scanner is configured to fail on `HIGH` severity findings, the same misconfigured bucket triggers a non-zero exit code (`1`), which is what allows a CI/CD pipeline like GitHub Actions to automatically block insecure deployments.
+When the scanner is configured to accept `S3-002` through `accepted-risks.toml` file, the same misconfigured bucket triggers a zero exit code (`0`).
 
 ![Scan after accepting S3-002 public bucket policy](screenshots/09-s3-after-accept.png)
 
