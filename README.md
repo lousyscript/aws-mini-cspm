@@ -172,6 +172,26 @@ Design choices:
 - **One failure does not stop the scan.** An unreadable bucket produces a warning, and the scan continues.
 - **Key IDs are masked** in reports (only the last 4 characters).
 
+## Recent Scan Tests
+
+To verify how the scanner behaves against live AWS misconfigurations—and how it handles accepted risks—I ran a set of scans against a deliberately exposed test bucket (`cspm-accepted`).
+
+### 1. Clean baseline
+Running the scanner against the account with no exposed buckets returns zero findings and exits cleanly with `29` passed.
+
+![Scan with zero findings](screenshots/07-test-passed.png)
+
+### 2. Detecting a public bucket policy
+After creating a public S3 bucket (`cspm-accepted`), the scanner flagged **1 findings** (1 `HIGH` for Bucket policy allows public access) with `--fail-on HIGH` parameter and exits with code `1`.
+
+![Scan detecting S3-002 public bucket policy](screenshots/08-s3-before-accept.png)
+
+### 3. Failing the build on high-severity findings
+When the scanner is configured to fail on `HIGH` severity findings, the same misconfigured bucket triggers a non-zero exit code (`1`), which is what allows a CI/CD pipeline like GitHub Actions to automatically block insecure deployments.
+
+![Scan after accepting S3-002 public bucket policy](screenshots/09-s3-after-accept.png)
+
+
 ## Safety notes
 
 - Use a **read-only** identity such as `SecurityAudit`, and never give the scanner write permissions.
