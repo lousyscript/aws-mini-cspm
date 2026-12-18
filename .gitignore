@@ -5,3 +5,4 @@ report.json
 *.pem
 *.key
 .env
+accepted-risks.toml

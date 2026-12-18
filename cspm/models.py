@@ -1,5 +1,8 @@
 from dataclasses import dataclass, asdict
 
+# From most to least serious. Used for sorting and for --fail-on.
+SEVERITY_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+
 
 @dataclass
 class Finding:

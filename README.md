@@ -52,20 +52,23 @@ python main.py --profile cspm-scanner
 | `--profile` | default credentials | AWS CLI profile to use |
 | `--region` | `eu-north-1` | Region for S3 and EC2 checks (IAM is global) |
 | `--output` | `report.json` | Where to write the JSON report |
+| `--accepted` | `accepted-risks.toml` if it exists | File of accepted risks (see below) |
+| `--fail-on` | off | Exit with code 1 if an active finding has this severity or higher (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`) |
+
+**Requires Python 3.11 or newer** (the accepted-risks file is read with the standard library's `tomllib`).
 
 ## Example
 
-Output of a scan against a mock account containing deliberately insecure resources:
+Output of a scan against a mock account containing deliberately insecure resources. Two findings (a test user without MFA and a scratch bucket) are listed in the accepted-risks file, so they appear under `accepted_risks` in the JSON report.
 
 ```
-Scan finished: 6 finding(s). Report written to sample-report/report.example.json
+Scan finished: 5 finding(s), 2 accepted. Report written to sample-report/report.example.json
   CRITICAL: 1
-  HIGH: 4
+  HIGH: 3
   MEDIUM: 1
 [CRITICAL] IAM-001 root account: Root account has no MFA
 [HIGH] S3-002 demo-public-bucket: Bucket policy allows public access
 [HIGH] EC2-001 sg-... (demo-open-ssh): SSH (port 22) is open to the internet
-[HIGH] IAM-003 demo-user: Console user has no MFA
 [HIGH] IAM-005 demo-too-broad: Policy allows all actions on all resources
 [MEDIUM] S3-001 demo-public-bucket: Block Public Access is not fully enabled
 ```
@@ -83,6 +86,8 @@ The full JSON is in [`sample-report/report.example.json`](sample-report/report.e
 }
 ```
 
+
+
 ### Run against my own AWS account
 
 For the public bucket, open SSH and wildcard policy checks, I created one deliberately insecure resource in my own account, confirmed the scanner flagged it, and deleted it. It also reported a real finding about my own account: a console user without MFA. The root account and access key age checks are covered by unit tests only.
@@ -96,6 +101,38 @@ For the public bucket, open SSH and wildcard policy checks, I created one delibe
 After deleting the test resources, the scanner reported 0 findings again:
 
 ![clean scan](screenshots/06-clean-scan.png)
+
+
+
+## Accepted risks
+
+Some findings are deliberate. In my lab account, for example, a test user has no MFA on purpose. Instead of ignoring those findings silently, list them in `accepted-risks.toml` with a written reason. The idea is the same as the `#checkov:skip` comments in my [terraform-checkov-s3](https://github.com/lousyscript/terraform-checkov-s3) repo.
+
+```toml
+[[accepted]]
+check_id = "IAM-003"
+resource = "demo-user"
+reason = "Lab user with no production access; the root account has MFA"
+expires = 2027-06-30
+```
+
+- `check_id` and `resource` must match a finding. `resource` can use `*`, for example `cspm-test-*`.
+- `reason` is required. The scanner refuses to run if it is missing or empty.
+- `expires` is optional, and is written **without quotes**. After that day the finding becomes active again and a warning is printed, so accepted risks get reviewed.
+- Accepted findings move out of `findings` into a separate `accepted_risks` list in the report, together with their reason. They are never deleted from the report.
+- An entry that matches nothing produces a note, so stale entries can be removed.
+
+A starting point is in [`accepted-risks.example.toml`](accepted-risks.example.toml).
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Scan finished (and, with `--fail-on`, no active finding at or above that severity) |
+| 1 | `--fail-on` was set and an active finding is at or above that severity |
+| 2 | The accepted-risks file could not be read |
+
+This lets a pipeline fail a build on serious findings, for example `python main.py --profile cspm-scanner --fail-on HIGH`.
 
 ## Tests
 
@@ -118,6 +155,8 @@ cspm/checks/s3.py       S3 checks
 cspm/checks/ec2.py      security group checks
 cspm/checks/iam.py      IAM checks
 tests/                  tests for every check
+cspm/accepted.py        loads the accepted-risks file and applies it to findings
+accepted-risks.example.toml   example accepted-risks file
 ```
 
 A check is a function that takes a boto3 session and returns a list of `Finding` objects. To add one:
@@ -144,12 +183,10 @@ Design choices:
 - Scans **one region** at a time for S3 and EC2 checks
 - Does not check inline IAM policies, or AWS-managed `AdministratorAccess` attached to users
 - Flags a security group even if nothing uses it, so it cannot tell whether an instance is really exposed
-- No way yet to record an accepted risk, so a finding you chose to keep still appears
 - Covers only S3, EC2 security groups and IAM
 
 ## Roadmap
 
-- Accepted-risk file (`ignore.yml`) with a required reason for each exception
 - CIS AWS Foundations Benchmark mapping for each finding
 - HTML report
 - Multi-region scanning
