@@ -28,13 +28,13 @@ My other repos show how to **prevent** misconfigurations ([terraform-checkov-s3]
 
 **1. Create a read-only identity.** The scanner should never be able to change anything. In IAM, create a user (no console access), attach the AWS-managed **`SecurityAudit`** policy, create an access key, then:
 
-![read-only proof](screenshots/05-read-only-proof.png)
-
 ```powershell
 aws configure --profile cspm-scanner
 ```
 
 You can prove it is read-only: a write call such as `aws s3 mb s3://some-new-bucket --profile cspm-scanner` should fail with `AccessDenied`.
+
+![read-only proof](screenshots/05-read-only-proof.png)
 
 **2. Install and run.**
 
@@ -86,8 +86,6 @@ The full JSON is in [`sample-report/report.example.json`](sample-report/report.e
 }
 ```
 
-
-
 ### Run against my own AWS account
 
 For the public bucket, open SSH and wildcard policy checks, I created one deliberately insecure resource in my own account, confirmed the scanner flagged it, and deleted it. It also reported a real finding about my own account: a console user without MFA. The root account and access key age checks are covered by unit tests only.
@@ -101,8 +99,6 @@ For the public bucket, open SSH and wildcard policy checks, I created one delibe
 After deleting the test resources, the scanner reported 0 findings again:
 
 ![clean scan](screenshots/06-clean-scan.png)
-
-
 
 ## Accepted risks
 
@@ -122,7 +118,19 @@ expires = 2027-06-30
 - Accepted findings move out of `findings` into a separate `accepted_risks` list in the report, together with their reason. They are never deleted from the report.
 - An entry that matches nothing produces a note, so stale entries can be removed.
 
-A starting point is in [`accepted-risks.example.toml`](accepted-risks.example.toml).
+A starting point is in [`accepted-risks.example.toml`](accepted-risks.example.toml). Copy it to `accepted-risks.toml` and edit it. That file is in `.gitignore`, because it names real resources in your account.
+
+### Live test
+
+I tested this against a deliberately exposed scratch bucket (`cspm-test-accept`) in my own account:
+
+1. **Detected.** With a public bucket policy and Block Public Access off, the scanner reported two findings for the scratch bucket: S3-002 (HIGH, bucket policy allows public access) and S3-001 (MEDIUM, Block Public Access is not fully enabled). Run with `--fail-on HIGH`, it exited with code `1`.
+
+![S3-002 detected](screenshots/08-s3-before-accept.png)
+
+2. **Accepted.** After adding both S3-001 and S3-002 for that bucket to `accepted-risks.toml`, the same scan moved them to the accepted list (`0 finding(s), 2 accepted`) and exited with code `0`.
+
+![S3-002 accepted](screenshots/09-s3-after-accept.png)
 
 ## Exit codes
 
@@ -143,19 +151,19 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-![tests passing](screenshots/04-tests-passing.png)
+![tests passing](screenshots/07-test-passed.png)
 
 ## How it works
 
 ```
-main.py                 command-line entry point, writes the report
-cspm/models.py          the Finding data class
-cspm/scanner.py         the list of checks and a function that runs them
-cspm/checks/s3.py       S3 checks
-cspm/checks/ec2.py      security group checks
-cspm/checks/iam.py      IAM checks
-tests/                  tests for every check
-cspm/accepted.py        loads the accepted-risks file and applies it to findings
+main.py                       command-line entry point, writes the report
+cspm/models.py                the Finding data class
+cspm/scanner.py               the list of checks and a function that runs them
+cspm/accepted.py              loads the accepted-risks file and applies it to findings
+cspm/checks/s3.py             S3 checks
+cspm/checks/ec2.py            security group checks
+cspm/checks/iam.py            IAM checks
+tests/                        tests for every check and for accepted risks
 accepted-risks.example.toml   example accepted-risks file
 ```
 
@@ -171,26 +179,6 @@ Design choices:
 - **A missing setting can be a finding.** A bucket with no Block Public Access configuration is reported as having nothing blocked.
 - **One failure does not stop the scan.** An unreadable bucket produces a warning, and the scan continues.
 - **Key IDs are masked** in reports (only the last 4 characters).
-
-## Recent Scan Tests
-
-To verify how the scanner behaves against live AWS misconfigurations—and how it handles accepted risks—I ran a set of scans against a deliberately exposed test bucket (`cspm-accepted`).
-
-### 1. Clean baseline
-Running the scanner against the account with no exposed buckets returns zero findings and exits cleanly with `29` passed.
-
-![Scan with zero findings](screenshots/07-test-passed.png)
-
-### 2. Detecting a public bucket policy
-After creating a public S3 bucket (`cspm-accepted`), the scanner flagged **1 findings** (1 `HIGH` for Bucket policy allows public access) with `--fail-on HIGH` parameter and exits with code `1`.
-
-![Scan detecting S3-002 public bucket policy](screenshots/08-s3-before-accept.png)
-
-### 3. Succeed accepting the S3-002
-When the scanner is configured to accept `S3-002` through `accepted-risks.toml` file, the same misconfigured bucket triggers a zero exit code (`0`).
-
-![Scan after accepting S3-002 public bucket policy](screenshots/09-s3-after-accept.png)
-
 
 ## Safety notes
 
